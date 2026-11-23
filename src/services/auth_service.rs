@@ -1,0 +1,97 @@
+#![forbid(unsafe_code)]
+
+/// Mirrors Laravel `AuthController`:
+/// - Once `has_changed_password` is true, ONLY bcrypt verification against `hash` is permitted
+///   (NISN plaintext fallback and empty password are strictly rejected).
+/// - Before the student sets a custom password (`has_changed_password == false`), empty input
+///   (onboarding flow), bcrypt match, or exact NISN match are accepted.
+pub fn login_password_allowed(
+    hash: &str,
+    nisn: Option<&str>,
+    has_changed_password: bool,
+    input: &str,
+) -> bool {
+    let trimmed = input.trim();
+    if has_changed_password {
+        if trimmed.is_empty() {
+            return false;
+        }
+        return bcrypt::verify(trimmed, hash).unwrap_or(false);
+    }
+
+    if trimmed.is_empty() {
+        return true;
+    }
+    if bcrypt::verify(trimmed, hash).unwrap_or(false) {
+        return true;
+    }
+    nisn.map(str::trim) == Some(trimmed)
+}
+
+/// Device reset always requires a non-empty credential and NEVER accepts NISN fallback
+/// after `has_changed_password` is true.
+pub fn device_reset_password_allowed(
+    hash: &str,
+    nisn: Option<&str>,
+    has_changed_password: bool,
+    input: &str,
+) -> bool {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if bcrypt::verify(trimmed, hash).unwrap_or(false) {
+        return true;
+    }
+    if has_changed_password {
+        return false;
+    }
+    nisn.map(str::trim) == Some(trimmed)
+}
+
+pub fn validate_new_password(password: &str) -> Result<(), &'static str> {
+    if password.trim().len() < 6 {
+        return Err("Password minimal harus 6 karakter.");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_nisn_fallback_after_password_changed() {
+        let hash = bcrypt::hash("SecretNew123!", 4).expect("hash");
+        let nisn = Some("0012345678");
+
+        // After password changed: NISN & empty MUST be rejected
+        assert!(!login_password_allowed(&hash, nisn, true, "0012345678"));
+        assert!(!login_password_allowed(&hash, nisn, true, ""));
+        assert!(login_password_allowed(&hash, nisn, true, "SecretNew123!"));
+
+        assert!(!device_reset_password_allowed(
+            &hash,
+            nisn,
+            true,
+            "0012345678"
+        ));
+        assert!(device_reset_password_allowed(
+            &hash,
+            nisn,
+            true,
+            "SecretNew123!"
+        ));
+
+        // Before password changed: NISN & empty login allowed, device reset requires non-empty
+        assert!(login_password_allowed(&hash, nisn, false, "0012345678"));
+        assert!(login_password_allowed(&hash, nisn, false, ""));
+        assert!(!device_reset_password_allowed(&hash, nisn, false, ""));
+        assert!(device_reset_password_allowed(
+            &hash,
+            nisn,
+            false,
+            "0012345678"
+        ));
+    }
+}
