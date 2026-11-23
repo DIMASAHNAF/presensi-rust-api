@@ -304,27 +304,7 @@ async fn full_contract_and_sync_fixes_against_isolated_mysql() {
     assert_eq!(st, StatusCode::FORBIDDEN);
 
     // 4. Gap #1 verification: Scan over pre-existing 'alpa' row (Laravel DashboardController::storeSesi)
-    // First test device mismatch -> 403
     let now_ms = chrono::Utc::now().timestamp_millis() as f64;
-    let (st, mismatch_res) = send_json(
-        &app,
-        Method::POST,
-        "/api/v1/siswa/scan-wajah",
-        Some(&token),
-        &[("X-Forwarded-For", "192.168.10.25")],
-        Some(json!({
-            "face_image": img_b64,
-            "latitude": 3.586138,
-            "longitude": 98.881361,
-            "accuracy": 12.0,
-            "is_mock": false,
-            "gps_timestamp": now_ms,
-            "device_id": "different-phone-999"
-        })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::FORBIDDEN);
-    assert_eq!(mismatch_res["device_mismatch"], true);
 
     // Fake GPS -> 403
     let (st, _) = send_json(
@@ -346,7 +326,8 @@ async fn full_contract_and_sync_fixes_against_isolated_mysql() {
     .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
 
-    // Valid scan over pre-inserted 'alpa' row (with 3m outside polygon edge -> within 5m tolerance!)
+    // Valid scan over pre-inserted 'alpa' row from a DIFFERENT device (device lock disabled!)
+    // and 3m outside polygon edge -> within 5m tolerance!
     let (st, scan_res) = send_json(
         &app,
         Method::POST,
@@ -360,7 +341,7 @@ async fn full_contract_and_sync_fixes_against_isolated_mysql() {
             "accuracy": 15.0,
             "is_mock": false,
             "gps_timestamp": now_ms,
-            "device_id": "android-device-001"
+            "device_id": "different-phone-999"
         })),
     )
     .await;
@@ -438,17 +419,18 @@ async fn full_contract_and_sync_fixes_against_isolated_mysql() {
         "izin should be disabled: {izin_res}"
     );
 
-    // 7. Device reset blocks NISN bypass after password changed, succeeds with real password
-    let (st, _) = send_json(
+    // 7. Device endpoints remain backwards-compatible with device lock disabled
+    let (st, dev_info) = send_json(
         &app,
-        Method::POST,
-        "/api/v1/siswa/device/reset",
+        Method::GET,
+        "/api/v1/siswa/device",
         Some(&token),
         &[],
-        Some(json!({"password": "0011223344", "device_id": "android-device-001"})),
+        None,
     )
     .await;
-    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(st, StatusCode::OK, "device info: {dev_info}");
+    assert_eq!(dev_info["bound"], false);
 
     let (st, reset_res) = send_json(
         &app,

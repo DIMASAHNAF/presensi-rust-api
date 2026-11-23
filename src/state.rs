@@ -18,7 +18,7 @@ pub const DUPLICATE_FACE_THRESHOLD: f64 = 0.85;
 
 pub const USER_SELECT_COLUMNS: &str = r#"
     id, name, username, nisn, nik, role, kelas_id,
-    face_descriptor, face_descriptors, device_id,
+    face_descriptor, face_descriptors,
     email, no_hp_ortu, nama_ortu, avatar, banner, bio, website, password,
     IF(password_changed_at IS NOT NULL, 1, 0) AS has_changed_password
 "#;

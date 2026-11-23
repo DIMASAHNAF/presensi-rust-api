@@ -14,7 +14,6 @@ pub struct UserRow {
     pub kelas_id: Option<u64>,
     pub face_descriptor: Option<String>,
     pub face_descriptors: Option<String>,
-    pub device_id: Option<String>,
     pub email: Option<String>,
     pub no_hp_ortu: Option<String>,
     pub nama_ortu: Option<String>,
@@ -102,8 +101,8 @@ impl UserRow {
             nisn: self.nisn.clone().unwrap_or_default(),
             kelas_id: self.kelas_id,
             kelas_nama,
-            avatar: self.avatar.clone(),
-            banner: self.banner.clone(),
+            avatar: clean_media_path(self.avatar.as_deref()),
+            banner: clean_media_path(self.banner.as_deref()),
             bio: self.bio.clone(),
             website: self.website.clone(),
             nama_ortu: self.nama_ortu.clone(),
@@ -112,6 +111,14 @@ impl UserRow {
             has_changed_password: self.has_changed_password(),
         }
     }
+}
+
+/// Normalizes stored avatar/banner relative paths (mirrors Laravel `User::getBannerUrlAttribute`
+/// which treats empty string and `"0"` as unset).
+pub fn clean_media_path(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "0" && !s.eq_ignore_ascii_case("null"))
+        .map(ToString::to_string)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -147,7 +154,6 @@ mod tests {
             kelas_id: Some(1),
             face_descriptor: None,
             face_descriptors: None,
-            device_id: None,
             email: None,
             no_hp_ortu: None,
             nama_ortu: None,

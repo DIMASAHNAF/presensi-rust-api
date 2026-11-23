@@ -185,10 +185,6 @@ pub async fn register(
         .no_hp_ortu
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    let device_id = payload
-        .device_id
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
 
     if name.is_empty() {
         return Err(bad("Nama lengkap wajib diisi."));
@@ -374,15 +370,15 @@ pub async fn register(
         }
     }
 
-    // Insert new student
+    // Insert new student (without device_id lock so DB schema remains 100% untouched)
     let insert_res = sqlx::query(
         r#"
         INSERT INTO users (
             name, username, nisn, email, kelas_id, role, password,
             no_hp_ortu, nama_ortu, face_descriptor, face_descriptors,
-            face_enrolled_at, device_id, password_changed_at, created_at, updated_at
+            face_enrolled_at, password_changed_at, created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, 'siswa', ?, ?, ?, ?, ?, NOW(), ?, NOW(), NOW(), NOW())
+        VALUES (?, ?, ?, ?, ?, 'siswa', ?, ?, ?, ?, ?, NOW(), NOW(), NOW(), NOW())
         "#,
     )
     .bind(&name)
@@ -395,7 +391,6 @@ pub async fn register(
     .bind(&nama_ortu)
     .bind(&descriptor_json)
     .bind(&multi_json)
-    .bind(&device_id)
     .execute(&state.pool)
     .await
     .map_err(|_| {

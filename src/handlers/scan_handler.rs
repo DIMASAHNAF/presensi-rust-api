@@ -82,40 +82,8 @@ pub async fn scan_wajah(
         ));
     }
 
-    // 2. Device binding trust anchor
-    if let Some(device) = payload
-        .device_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        let existing = user
-            .device_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        match existing {
-            None => {
-                sqlx::query("UPDATE users SET device_id = ?, updated_at = NOW() WHERE id = ?")
-                    .bind(device)
-                    .bind(user_id)
-                    .execute(&state.pool)
-                    .await
-                    .map_err(|_| db_err())?;
-            }
-            Some(bound) if bound != device => {
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    Json(json!({
-                        "success": false,
-                        "device_mismatch": true,
-                        "message": "Presensi ditolak: akun ini terikat pada perangkat lain. Hubungi Admin/Guru Piket untuk reset perangkat."
-                    })),
-                ));
-            }
-            Some(_) => {}
-        }
-    }
+    // 2. Device locking intentionally disabled per school policy:
+    // students who do not bring a phone can log in and face-scan on another device.
 
     // 3. Biometric enrollment check (supports both face_descriptor AND face_descriptors)
     let Some(primary_descriptor) = user.primary_descriptor_json() else {

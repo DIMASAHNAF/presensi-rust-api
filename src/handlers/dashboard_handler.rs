@@ -228,12 +228,14 @@ pub async fn get_dashboard_full(
                 .flatten()
                 .unwrap_or_else(|| "belum".to_string());
             let jam_absen = row.try_get::<Option<String>, _>("today_jam").ok().flatten();
+            let raw_avatar = row.try_get::<Option<String>, _>("avatar").ok().flatten();
+            let raw_banner = row.try_get::<Option<String>, _>("banner").ok().flatten();
             classmates.push(json!({
                 "id": row.get::<u64, _>("id"),
                 "name": row.get::<String, _>("name"),
                 "username": row.try_get::<Option<String>, _>("username").ok().flatten().unwrap_or_default(),
-                "avatar": row.try_get::<Option<String>, _>("avatar").ok().flatten(),
-                "banner": row.try_get::<Option<String>, _>("banner").ok().flatten(),
+                "avatar": crate::models::user::clean_media_path(raw_avatar.as_deref()),
+                "banner": crate::models::user::clean_media_path(raw_banner.as_deref()),
                 "bio": row.try_get::<Option<String>, _>("bio").ok().flatten(),
                 "website": row.try_get::<Option<String>, _>("website").ok().flatten(),
                 "status_hari_ini": today_status,

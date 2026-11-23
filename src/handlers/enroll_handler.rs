@@ -237,28 +237,18 @@ pub async fn enroll_wajah(
         }
     }
 
-    let device = payload
-        .device_id
-        .as_deref()
-        .map(str::trim)
-        .unwrap_or("")
-        .to_string();
-
     if sqlx::query(
         r#"
         UPDATE users
         SET face_descriptor = ?,
             face_descriptors = ?,
             face_enrolled_at = NOW(),
-            device_id = IF(? = '', device_id, ?),
             updated_at = NOW()
         WHERE id = ?
         "#,
     )
     .bind(&descriptor_json)
     .bind(&multi_json)
-    .bind(&device)
-    .bind(&device)
     .bind(user_id)
     .execute(&state.pool)
     .await

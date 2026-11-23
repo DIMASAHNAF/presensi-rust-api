@@ -106,7 +106,7 @@
 | **Kiosk Gerbang Instant Sync** | `POST /candidates/upsert` otomatis dipanggil saat registrasi atau enroll wajah di mobile | Siswa yang baru enroll/daftar langsung dikenali di Kiosk Gerbang sekolah tanpa perlu reload backend manual. |
 | **Geofencing & Toleransi GPS** | Ray-casting Point-in-Polygon + `5.0m edge tolerance` + Fallback WiFi Sekolah (akurasi GPS s/d 150m) | Siswa di tepi gerbang atau di dalam gedung dengan sinyal GPS lemah tetap dapat absen secara sah bila terhubung WiFi resmi sekolah. |
 | **Aturan Keterlambatan** | Sesuai Laravel Web: jam masuk `07:30 WIB`, telat hanya jika `diff_minutes > 0` | Paritas 100% dengan aturan web sekolah. Siswa hadir tepat 07:30 dihitung tepat waktu. |
-| **Device Locking & Reset** | Validasi `device_id` hardware unik + integrasi Reset Perangkat oleh Admin Web | Mencegah siswa login bergantian di HP teman untuk titip absen. |
+| **Bebas Kunci Perangkat** | Kunci `device_id` dinonaktifkan sesuai kebijakan sekolah (endpoint `/siswa/device` tetap kompatibel) | Siswa yang tidak membawa HP tetap bisa login & absen memakai HP teman/sekolah dengan proteksi biometrik Face ID, tanpa perlu migrasi skema DB. |
 | **Proteksi Onboarding Siswa** | Blokir bypass NISN di `auth_service.rs` bila `password_changed_at` sudah terisi | Mencegah akun diambil alih menggunakan NISN default setelah password diganti. |
 | **Upload Profil & NFS Cleanup** | Dukungan `multipart/form-data` (Avatar ≤ 2MB, Banner ≤ 4MB) & penghapusan file lama di NFS | Penyimpanan NFS `/mnt/nfs/data-presensi` rapi tanpa file zombie. |
 | **Kebijakan Izin/Sakit** | `POST /api/v1/siswa/izin` mengembalikan `HTTP 403 Forbidden` | Izin/sakit dikelola secara tertib oleh Orang Tua & Wali Kelas via portal Web. |
