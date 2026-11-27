@@ -524,6 +524,7 @@ pub async fn scan_wajah(
                 class_name: session.nama_kelas.clone(),
                 scan_time: check_in.scan_time.clone(),
                 late_minutes: check_in.late_minutes,
+                idempotency_key: Some(format!("presensi-mobile-late-{}-{today}", user.id)),
             });
         }
     }

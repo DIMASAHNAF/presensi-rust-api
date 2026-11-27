@@ -36,8 +36,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(pool: MySqlPool, config: AppConfig) -> Self {
         let face_service = FaceService::new(config.fastapi_url.clone());
-        let wa_service =
-            WhatsAppService::new(config.fonnte_token.clone(), config.fonnte_endpoint.clone());
+        let wa_service = WhatsAppService::from_config(&config);
         let redis_service =
             RedisCacheService::new(config.redis_url.as_deref(), config.redis_prefix.clone());
         Self {

@@ -10,6 +10,10 @@ pub struct AppConfig {
     pub database_url: String,
     pub jwt_secret: String,
     pub fastapi_url: String,
+    pub wa_driver: String,
+    pub openwa_url: String,
+    pub openwa_api_key: String,
+    pub openwa_session_id: String,
     pub fonnte_token: String,
     pub fonnte_endpoint: String,
     pub nfs_root: String,
@@ -54,6 +58,19 @@ impl AppConfig {
             return Err("FASTAPI_URL wajib diisi".to_string());
         }
 
+        let openwa_url = get("OPENWA_URL")
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "http://127.0.0.1:2785".to_string());
+
+        let openwa_api_key = get("OPENWA_API_KEY")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+
+        let openwa_session_id = get("OPENWA_SESSION_ID")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+
         let fonnte_token = get("FONNTE_TOKEN")
             .map(|s| s.trim().to_string())
             .unwrap_or_default();
@@ -62,6 +79,17 @@ impl AppConfig {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "https://api.fonnte.com/send".to_string());
+
+        let wa_driver = get("WA_DRIVER")
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                if !openwa_api_key.is_empty() && !openwa_session_id.is_empty() {
+                    "openwa".to_string()
+                } else {
+                    "fonnte".to_string()
+                }
+            });
 
         let port = match get("PORT").map(|s| s.trim().to_string()) {
             Some(v) if !v.is_empty() => v
@@ -107,6 +135,10 @@ impl AppConfig {
             database_url,
             jwt_secret,
             fastapi_url,
+            wa_driver,
+            openwa_url,
+            openwa_api_key,
+            openwa_session_id,
             fonnte_token,
             fonnte_endpoint,
             nfs_root,
