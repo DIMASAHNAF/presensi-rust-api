@@ -37,6 +37,13 @@ pub async fn enroll_wajah(
             )
         })?;
 
+    if !user.role.trim().eq_ignore_ascii_case("siswa") {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({"success": false, "message": "Pendaftaran biometrik wajah khusus untuk akun siswa."})),
+        ));
+    }
+
     // Password onboarding lock (parity with Web SiswaController.php)
     if !user.has_changed_password() {
         return Err((

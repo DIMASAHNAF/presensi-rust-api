@@ -31,6 +31,8 @@ pub struct AppState {
     pub redis_service: RedisCacheService,
     pub settings_cache: SettingsCache,
     pub login_limiter: LoginLimiter,
+    pub register_limiter: LoginLimiter,
+    pub telemetry_limiter: LoginLimiter,
 }
 
 impl AppState {
@@ -47,6 +49,8 @@ impl AppState {
             redis_service,
             settings_cache: SettingsCache::new(Duration::from_secs(5)),
             login_limiter: LoginLimiter::new(5, Duration::from_secs(60)),
+            register_limiter: LoginLimiter::new(5, Duration::from_secs(60)),
+            telemetry_limiter: LoginLimiter::new(30, Duration::from_secs(60)),
         }
     }
 

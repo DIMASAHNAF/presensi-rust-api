@@ -101,6 +101,13 @@ async fn build_me_response(
                 Json(json!({"success": false, "message": "User not found"})),
             )
         })?;
+
+    if !user.role.trim().eq_ignore_ascii_case("siswa") {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({"success": false, "message": "Endpoint ini khusus untuk akun siswa."})),
+        ));
+    }
     let kelas_nama = state.fetch_class_name(user.kelas_id).await;
     let dto = user.to_dto(kelas_nama);
     Ok(Json(MeResponse {
@@ -155,6 +162,13 @@ pub async fn update_profile(
                 Json(json!({"success": false, "message": "User not found"})),
             )
         })?;
+
+    if !user.role.trim().eq_ignore_ascii_case("siswa") {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({"success": false, "message": "Endpoint ini khusus untuk akun siswa."})),
+        ));
+    }
 
     let content_type = headers
         .get(header::CONTENT_TYPE)
@@ -271,6 +285,15 @@ pub async fn update_profile(
                 return Err((
                     StatusCode::UNPROCESSABLE_ENTITY,
                     Json(json!({"success": false, "message": "Username maksimal 50 karakter."})),
+                ));
+            }
+            if !trimmed
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+            {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({"success": false, "message": "Username hanya boleh huruf, angka, titik, strip, dan underscore."})),
                 ));
             }
             let dup: Option<u64> =
@@ -457,6 +480,25 @@ pub async fn update_password(
     Json(payload): Json<UpdatePasswordPayload>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     let user_id = auth::extract_user_id(&headers, &state.config.jwt_secret)?;
+    let user = state
+        .fetch_user_by_id(user_id)
+        .await
+        .map_err(|_| db_err())?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(json!({"success": false, "message": "Akun tidak ditemukan."})),
+            )
+        })?;
+    if !user.role.trim().eq_ignore_ascii_case("siswa") {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "success": false,
+                "message": "Perubahan password guru/staf wajib melalui portal dashboard dengan konfirmasi password lama."
+            })),
+        ));
+    }
     let password = payload.password.trim();
     if let Err(msg) = auth_service::validate_new_password(password) {
         return Err(bad_req(msg));

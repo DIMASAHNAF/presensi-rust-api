@@ -40,7 +40,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(AppState::new(pool, config.clone()));
     let app = build_router(state);
 
-    let addr: SocketAddr = format!("0.0.0.0:{}", config.port).parse()?;
+    let bind_host = std::env::var("BIND_HOST")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "127.0.0.1".to_string());
+    let addr: SocketAddr = format!("{bind_host}:{}", config.port).parse()?;
     info!("Presensi Rust API v2 aktif di http://{addr}");
 
     let listener = tokio::net::TcpListener::bind(addr).await?;

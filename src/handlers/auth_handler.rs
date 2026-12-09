@@ -108,12 +108,13 @@ pub async fn login(
     let input_pwd = payload.password.as_deref().unwrap_or("");
     let has_changed = user.has_changed_password();
     if !auth_service::login_password_allowed(
+        &user.role,
         &user.password,
         user.nisn.as_deref(),
         has_changed,
         input_pwd,
     ) {
-        let msg = if has_changed {
+        let msg = if has_changed || !user.role.eq_ignore_ascii_case("siswa") {
             "Password yang Anda masukkan salah. Silakan coba lagi."
         } else {
             "Password salah. Untuk login gunakan NISN Anda."
@@ -159,8 +160,19 @@ pub async fn login(
 
 pub async fn register(
     State(state): State<Arc<AppState>>,
+    ClientIp(client_ip): ClientIp,
     Json(payload): Json<RegisterPayload>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if !state.register_limiter.allow(&client_ip, "register") {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "success": false,
+                "message": "Terlalu banyak percobaan pendaftaran. Silakan coba lagi dalam 1 menit."
+            })),
+        ));
+    }
+
     let bad = |msg: &str| {
         (
             StatusCode::UNPROCESSABLE_ENTITY,

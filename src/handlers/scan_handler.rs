@@ -70,6 +70,13 @@ pub async fn scan_wajah(
             )
         })?;
 
+    if !user.role.trim().eq_ignore_ascii_case("siswa") {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({"success": false, "message": "Presensi wajah siswa hanya tersedia untuk akun siswa."})),
+        ));
+    }
+
     // 1. Password onboarding lock (parity with Web SiswaController.php)
     if !user.has_changed_password() {
         return Err((

@@ -8,7 +8,11 @@ use axum::{
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-use crate::{middleware::auth, models::payloads::TelemetryPayload, state::AppState};
+use crate::{
+    middleware::{auth, client_ip::ClientIp},
+    models::payloads::TelemetryPayload,
+    state::AppState,
+};
 
 fn normalize_kind(raw: Option<&str>) -> &'static str {
     if raw
@@ -32,9 +36,16 @@ fn truncate_chars(raw: Option<&str>, max: usize) -> Option<String> {
 
 pub async fn post_telemetry(
     State(state): State<Arc<AppState>>,
+    ClientIp(client_ip): ClientIp,
     headers: HeaderMap,
     Json(payload): Json<TelemetryPayload>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if !state.telemetry_limiter.allow(&client_ip, "telemetry") {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({"success": false, "message": "Terlalu banyak permintaan telemetri."})),
+        ));
+    }
     let kind = normalize_kind(payload.kind.as_deref());
     let category =
         truncate_chars(payload.category.as_deref(), 64).unwrap_or_else(|| "unknown".to_string());
