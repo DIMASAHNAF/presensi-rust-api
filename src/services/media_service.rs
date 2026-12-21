@@ -78,22 +78,74 @@ pub async fn persist_scan_photo_webp(
     source_bytes: &[u8],
     kind: &str,
 ) -> Result<String, String> {
+    let ext = mime_to_ext(kind)?;
+    let webp_bytes = transcode_to_webp(source_bytes, ext, 640, 75, "gagal membaca gambar presensi").await?;
+    atomic_write_under_root(nfs_root, relative_dir, filename, &webp_bytes)
+}
+
+/// Validates, resizes, and encodes profile media (`avatar` max 512w q80, `banner` max 1280w q78)
+/// into WebP under `nfs_root/{account_folder}/{subdir}/{subdir}_{stamp}_{seq}.webp`.
+pub async fn persist_profile_image(
+    nfs_root: &str,
+    account_folder: &str,
+    subdir: &str,
+    bytes: &[u8],
+    max_bytes: usize,
+) -> Result<String, String> {
+    let kind = detect_image_kind(bytes, max_bytes)?;
+    let ext = mime_to_ext(kind)?;
+    let (max_width, quality) = if subdir == "banner" { (1280, 78) } else { (512, 80) };
+
+    let webp_bytes = transcode_to_webp(bytes, ext, max_width, quality, "gagal membaca gambar profil").await?;
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let filename = format!("{subdir}_{stamp}_{seq}.webp");
+    let rel_dir = format!("{account_folder}/{subdir}");
+    atomic_write_under_root(nfs_root, &rel_dir, &filename, &webp_bytes)?;
+    Ok(format!("{rel_dir}/{filename}"))
+}
+
+fn mime_to_ext(kind: &str) -> Result<&'static str, String> {
+    match kind {
+        "image/jpeg" => Ok("jpg"),
+        "image/png" => Ok("png"),
+        "image/webp" => Ok("webp"),
+        _ => Err("Format gambar tidak didukung (gunakan JPG, PNG, atau WebP).".to_string()),
+    }
+}
+
+async fn transcode_to_webp(
+    source_bytes: &[u8],
+    ext: &str,
+    max_width: u32,
+    quality: u8,
+    decode_err: &'static str,
+) -> Result<Vec<u8>, String> {
+    let dims = ImageReader::new(Cursor::new(source_bytes))
+        .with_guessed_format()
+        .map_err(|_| decode_err.to_string())?
+        .into_dimensions()
+        .map_err(|_| decode_err.to_string())?;
+    if dims.0 == 0 || dims.1 == 0 || u64::from(dims.0) * u64::from(dims.1) > ENROLL_MAX_PIXELS {
+        return Err("dimensi gambar tidak valid".to_string());
+    }
+
     if Path::new("/usr/bin/cwebp").exists() {
-        if let Ok(webp_bytes) = encode_via_cwebp(source_bytes, kind).await {
-            return atomic_write_under_root(nfs_root, relative_dir, filename, &webp_bytes);
+        let needs_resize = dims.0 > max_width;
+        if let Ok(webp_bytes) = encode_via_cwebp(source_bytes, ext, quality, needs_resize.then_some(max_width)).await {
+            return Ok(webp_bytes);
         }
     }
 
-    // Pure-Rust fallback (resizes to max width 640 and encodes lossless/standard WebP)
     let owned = source_bytes.to_vec();
-    let webp_bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
-        let decoded = image::load_from_memory(&owned)
-            .map_err(|_| "gagal membaca gambar presensi".to_string())?;
-        let resized = if decoded.width() > 640 {
-            let target_h = ((640.0 / f64::from(decoded.width())) * f64::from(decoded.height()))
-                .round()
-                .max(1.0) as u32;
-            decoded.resize(640, target_h, image::imageops::FilterType::Triangle)
+    tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let decoded = image::load_from_memory(&owned).map_err(|_| decode_err.to_string())?;
+        let resized = if decoded.width() > max_width {
+            let target_h = ((f64::from(max_width) / f64::from(decoded.width()))
+                * f64::from(decoded.height()))
+            .round()
+            .max(1.0) as u32;
+            decoded.resize(max_width, target_h, image::imageops::FilterType::Triangle)
         } else {
             decoded
         };
@@ -104,25 +156,31 @@ pub async fn persist_scan_photo_webp(
         Ok(buf.into_inner())
     })
     .await
-    .map_err(|e| e.to_string())??;
-
-    atomic_write_under_root(nfs_root, relative_dir, filename, &webp_bytes)
+    .map_err(|e| e.to_string())?
 }
 
-async fn encode_via_cwebp(source_bytes: &[u8], kind: &str) -> Result<Vec<u8>, String> {
-    let ext = if kind == "image/png" { "png" } else { "jpg" };
+async fn encode_via_cwebp(
+    source_bytes: &[u8],
+    ext: &str,
+    quality: u8,
+    resize_width: Option<u32>,
+) -> Result<Vec<u8>, String> {
     let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
     let tmp_dir = std::env::temp_dir();
-    let in_path = tmp_dir.join(format!("presensi-scan-in-{pid}-{seq}.{ext}"));
-    let out_path = tmp_dir.join(format!("presensi-scan-out-{pid}-{seq}.webp"));
+    let in_path = tmp_dir.join(format!("presensi-img-in-{pid}-{seq}.{ext}"));
+    let out_path = tmp_dir.join(format!("presensi-img-out-{pid}-{seq}.webp"));
 
     tokio::fs::write(&in_path, source_bytes)
         .await
         .map_err(|e| e.to_string())?;
 
-    let status = Command::new("/usr/bin/cwebp")
-        .args(["-quiet", "-q", "75", "-resize", "640", "0"])
+    let mut cmd = Command::new("/usr/bin/cwebp");
+    cmd.args(["-quiet", "-q", &quality.to_string(), "-metadata", "exif"]);
+    if let Some(w) = resize_width {
+        cmd.args(["-resize", &w.to_string(), "0"]);
+    }
+    let status = cmd
         .arg(&in_path)
         .arg("-o")
         .arg(&out_path)
@@ -142,24 +200,66 @@ async fn encode_via_cwebp(source_bytes: &[u8], kind: &str) -> Result<Vec<u8>, St
     Ok(bytes)
 }
 
-pub fn persist_profile_image(
-    nfs_root: &str,
-    account_folder: &str,
-    subdir: &str,
-    bytes: &[u8],
-    max_bytes: usize,
-) -> Result<String, String> {
-    let kind = detect_image_kind(bytes, max_bytes)?;
-    let ext = match kind {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/webp" => "webp",
-        _ => return Err("Format gambar tidak didukung (gunakan JPG, PNG, atau WebP).".to_string()),
-    };
-    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let stamp = chrono::Utc::now().timestamp_millis();
-    let filename = format!("{subdir}_{stamp}_{seq}.{ext}");
-    let rel_dir = format!("{account_folder}/{subdir}");
-    atomic_write_under_root(nfs_root, &rel_dir, &filename, bytes)?;
-    Ok(format!("{rel_dir}/{filename}"))
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{ImageBuffer, Rgb, Rgba};
+
+    #[tokio::test]
+    async fn profile_images_always_transcode_and_resize_to_webp() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().to_str().unwrap();
+
+        let big_avatar: ImageBuffer<Rgb<u8>, Vec<u8>> =
+            ImageBuffer::from_pixel(900, 900, Rgb([40, 120, 210]));
+        let mut av_buf = Cursor::new(Vec::new());
+        big_avatar
+            .write_to(&mut av_buf, image::ImageFormat::Jpeg)
+            .unwrap();
+
+        let rel_av = persist_profile_image(
+            root,
+            "accounts/001_test",
+            "avatar",
+            &av_buf.into_inner(),
+            MAX_AVATAR_BYTES,
+        )
+        .await
+        .expect("persist avatar");
+        assert!(rel_av.ends_with(".webp"), "expected .webp path: {rel_av}");
+        let av_bytes = std::fs::read(dir.path().join(&rel_av)).unwrap();
+        assert_eq!(detect_image_kind(&av_bytes, MAX_AVATAR_BYTES).unwrap(), "image/webp");
+        let av_dims = ImageReader::new(Cursor::new(&av_bytes))
+            .with_guessed_format()
+            .unwrap()
+            .into_dimensions()
+            .unwrap();
+        assert_eq!(av_dims, (512, 512));
+
+        let big_banner: ImageBuffer<Rgba<u8>, Vec<u8>> =
+            ImageBuffer::from_pixel(1920, 960, Rgba([20, 60, 140, 255]));
+        let mut bn_buf = Cursor::new(Vec::new());
+        big_banner
+            .write_to(&mut bn_buf, image::ImageFormat::Png)
+            .unwrap();
+
+        let rel_bn = persist_profile_image(
+            root,
+            "accounts/001_test",
+            "banner",
+            &bn_buf.into_inner(),
+            MAX_BANNER_BYTES,
+        )
+        .await
+        .expect("persist banner");
+        assert!(rel_bn.ends_with(".webp"), "expected .webp path: {rel_bn}");
+        let bn_bytes = std::fs::read(dir.path().join(&rel_bn)).unwrap();
+        assert_eq!(detect_image_kind(&bn_bytes, MAX_BANNER_BYTES).unwrap(), "image/webp");
+        let bn_dims = ImageReader::new(Cursor::new(&bn_bytes))
+            .with_guessed_format()
+            .unwrap()
+            .into_dimensions()
+            .unwrap();
+        assert_eq!(bn_dims, (1280, 640));
+    }
 }

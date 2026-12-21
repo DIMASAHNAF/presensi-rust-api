@@ -402,10 +402,9 @@ async fn full_contract_and_sync_fixes_against_isolated_mysql() {
     let mp_bytes = mp_resp.into_body().collect().await.unwrap().to_bytes();
     let mp_json: Value = serde_json::from_slice(&mp_bytes).unwrap();
     assert_eq!(mp_json["user"]["username"], "budi_updated");
-    assert!(mp_json["user"]["avatar"]
-        .as_str()
-        .unwrap()
-        .contains("/avatar/"));
+    let uploaded_avatar = mp_json["user"]["avatar"].as_str().unwrap();
+    assert!(uploaded_avatar.contains("/avatar/"));
+    assert!(uploaded_avatar.ends_with(".webp"));
 
     // 6. Student izin submission MUST be disabled (403) per school SOP
     let (st, izin_res) = send_json(

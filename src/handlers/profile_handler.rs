@@ -391,6 +391,7 @@ pub async fn update_profile(
             bytes,
             media_service::MAX_AVATAR_BYTES,
         )
+        .await
         .map_err(|e| {
             (
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -416,6 +417,7 @@ pub async fn update_profile(
             bytes,
             media_service::MAX_BANNER_BYTES,
         )
+        .await
         .map_err(|e| {
             for rel in &newly_written_files {
                 storage::remove_relative_under_root(&state.config.nfs_root, rel);
