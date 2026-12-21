@@ -1,0 +1,29 @@
+{
+  "version": "1.0",
+  "enabled_skills": [
+    "frontend-design:frontend-design",
+    "superpowers:brainstorming",
+    "superpowers:executing-plans",
+    "superpowers:writing-plans",
+    "superpowers:test-driven-development",
+    "superpowers:systematic-debugging",
+    "superpowers:verification-before-completion",
+    "superpowers:requesting-code-review",
+    "superpowers:receiving-code-review",
+    "superpowers:finishing-a-development-branch",
+    "superpowers:subagent-driven-development",
+    "superpowers:dispatching-parallel-agents",
+    "superpowers:using-git-worktrees",
+    "superpowers:using-superpowers"
+  ],
+  "plugins": [
+    {
+      "name": "ponytail",
+      "enabled": true,
+      "path": "./.claude/ponytail"
+    }
+  ],
+  "hooks": {
+    "enabled": true
+  }
+}
