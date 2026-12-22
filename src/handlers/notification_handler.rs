@@ -79,7 +79,7 @@ pub async fn get_notifications(
                DATE_FORMAT(p.waktu_scan, '%d %b %Y') AS tanggal,
                TIME_FORMAT(p.waktu_scan, '%H:%i') AS jam
         FROM presensi p
-        WHERE p.siswa_id = ? AND p.late_minutes > 0
+        WHERE p.siswa_id = ? AND p.late_minutes > 0 AND p.status = 'hadir'
         ORDER BY p.id DESC
         LIMIT 20
         "#,

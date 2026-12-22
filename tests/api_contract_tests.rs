@@ -212,6 +212,24 @@ async fn full_contract_and_sync_fixes_against_isolated_mysql() {
     assert_eq!(st, StatusCode::OK);
     assert!(!v["kelas"].as_array().unwrap().is_empty());
 
+    // 1b. Passwordless onboarding: only with the exact NISN, never with a public name
+    for (identifier, expected) in [
+        ("0011223344", StatusCode::OK),
+        ("Budi Santoso", StatusCode::UNAUTHORIZED),
+        ("budisantoso", StatusCode::UNAUTHORIZED),
+    ] {
+        let (st, res) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/auth/login",
+            None,
+            &[("X-Forwarded-For", "10.0.0.9")],
+            Some(json!({"nisn": identifier, "password": ""})),
+        )
+        .await;
+        assert_eq!(st, expected, "{identifier}: {res}");
+    }
+
     // 2. Login before password changed (NISN works) -> then change password -> NISN blocked!
     let (st, login_res) = send_json(
         &app,

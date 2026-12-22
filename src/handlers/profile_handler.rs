@@ -297,7 +297,8 @@ pub async fn update_profile(
                 ));
             }
             let dup: Option<u64> =
-                sqlx::query_scalar("SELECT id FROM users WHERE username = ? AND id != ? LIMIT 1")
+                sqlx::query_scalar("SELECT id FROM users WHERE (username = ? OR nisn = ?) AND id != ? LIMIT 1")
+                    .bind(&trimmed)
                     .bind(&trimmed)
                     .bind(user_id)
                     .fetch_optional(&state.pool)
