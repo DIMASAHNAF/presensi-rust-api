@@ -2,16 +2,16 @@
 # Rollback-safe mobile backend cutover script: presensi-go.service -> presensi-rust.service (v2.0.0)
 # Does NOT touch Laravel Web, production MySQL schema, or PM2 face-api.
 # Usage:
-#   bash /www/wwwroot/presensi-rust-api/cutover.sh            # Interactive cutover
-#   bash /www/wwwroot/presensi-rust-api/cutover.sh --yes      # Non-interactive cutover
-#   bash /www/wwwroot/presensi-rust-api/cutover.sh --rollback # Instant 1-command rollback to Go
+#   bash /var/www/presensi-rust-api/cutover.sh            # Interactive cutover
+#   bash /var/www/presensi-rust-api/cutover.sh --yes      # Non-interactive cutover
+#   bash /var/www/presensi-rust-api/cutover.sh --rollback # Instant 1-command rollback to Go
 set -euo pipefail
 
-RUST_BIN="/www/wwwroot/presensi-rust-api/target/release/presensi_rust_api"
-GO_BIN="/www/wwwroot/presensi-go-api/bin/presensi-go-api"
+RUST_BIN="/var/www/presensi-rust-api/target/release/presensi_rust_api"
+GO_BIN="/var/www/presensi-go-api/bin/presensi-go-api"
 ENV_FILE="/etc/presensi-go.env"
 RUST_UNIT="/etc/systemd/system/presensi-rust.service"
-APK_PATH="/www/wwwroot/presensi-mobile-app/build/app/outputs/flutter-apk/app-release.apk"
+APK_PATH="/var/www/presensi-mobile-app/build/app/outputs/flutter-apk/app-release.apk"
 AUTO_YES=0
 
 if [[ "${1:-}" == "--rollback" ]]; then
@@ -65,7 +65,7 @@ Wants=network.target
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/www/wwwroot/presensi-rust-api
+WorkingDirectory=/var/www/presensi-rust-api
 EnvironmentFile=$ENV_FILE
 Environment=REDIS_URL=redis://127.0.0.1:6379
 Environment=APP_LATEST_BUILD=10

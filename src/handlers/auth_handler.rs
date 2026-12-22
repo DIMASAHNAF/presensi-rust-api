@@ -69,6 +69,7 @@ pub async fn login(
               OR REPLACE(LOWER(name), ' ', '') = ?
               OR email = ?
           )
+        ORDER BY nisn = ? DESC, username = ? DESC
         LIMIT 1
         "#
     );
@@ -78,6 +79,8 @@ pub async fn login(
         .bind(identifier)
         .bind(&clean_lower)
         .bind(&clean_no_spaces)
+        .bind(identifier)
+        .bind(identifier)
         .bind(identifier)
         .fetch_optional(&state.pool)
         .await
@@ -108,15 +111,17 @@ pub async fn login(
     let input_pwd = payload.password.as_deref().unwrap_or("");
     let has_changed = user.has_changed_password();
     if !auth_service::login_password_allowed(
+        &user.role,
         &user.password,
         user.nisn.as_deref(),
         has_changed,
+        identifier,
         input_pwd,
     ) {
-        let msg = if has_changed {
+        let msg = if has_changed || !user.role.eq_ignore_ascii_case("siswa") {
             "Password yang Anda masukkan salah. Silakan coba lagi."
         } else {
-            "Password salah. Untuk login gunakan NISN Anda."
+            "Login pertama: isi NISN Anda pada kolom NISN/Username, lalu kosongkan password."
         };
         return (
             StatusCode::UNAUTHORIZED,
@@ -159,8 +164,19 @@ pub async fn login(
 
 pub async fn register(
     State(state): State<Arc<AppState>>,
+    ClientIp(client_ip): ClientIp,
     Json(payload): Json<RegisterPayload>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if !state.register_limiter.allow(&client_ip, "register") {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "success": false,
+                "message": "Terlalu banyak percobaan pendaftaran. Silakan coba lagi dalam 1 menit."
+            })),
+        ));
+    }
+
     let bad = |msg: &str| {
         (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -231,7 +247,9 @@ pub async fn register(
 
     // Uniqueness checks
     let exists: Option<u64> =
-        sqlx::query_scalar("SELECT id FROM users WHERE nisn = ? OR username = ? LIMIT 1")
+        sqlx::query_scalar("SELECT id FROM users WHERE nisn IN (?, ?) OR username IN (?, ?) LIMIT 1")
+            .bind(&nisn)
+            .bind(&username)
             .bind(&nisn)
             .bind(&username)
             .fetch_optional(&state.pool)
